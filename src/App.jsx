@@ -1,5 +1,6 @@
+
 import { useState, useEffect } from 'react';
-import { TextField, Card, CardMedia, CardContent, CircularProgress, Alert } from '@mui/material';
+
 import {
   AppBar,
   Toolbar,
@@ -9,43 +10,105 @@ import {
   Box,
   CssBaseline,
   ThemeProvider,
-  createTheme
+  createTheme,
+  TextField,
+  Card,
+  CardMedia,
+  CardContent,
+  CircularProgress,
+  Alert,
+  IconButton,
+  Chip,
+  Stack
 } from '@mui/material';
 
 import RestaurantMenuIcon from '@mui/icons-material/RestaurantMenu';
 import FavoriteIcon from '@mui/icons-material/Favorite';
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import HomeIcon from '@mui/icons-material/Home';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import SearchIcon from '@mui/icons-material/Search';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 import {
   BrowserRouter,
   Routes,
   Route,
   Link,
-  useParams
+  useParams,
+  useLocation
 } from 'react-router-dom';
 
-const theme = createTheme({
-  palette: {
-    primary: {
-      main: '#E65100'
-    },
-    background: {
-      default: '#FFF8F2'
-    }
-  },
-  shape: {
-    borderRadius: 12
-  }
-});
+const API = 'https://www.themealdb.com/api/json/v1/1';
 
+// Reusable recipe card
+function RecipeCard({ meal, favorites, toggleFavorite }) {
+  const saved = favorites.some(
+    item => item.idMeal === meal.idMeal
+  );
 
-function Home() {
+  return (
+    <Card sx={{ height: '100%' }}>
+      <Box sx={{ position: 'relative' }}>
+        <CardMedia
+          component="img"
+          height="210"
+          image={meal.strMealThumb}
+          alt={meal.strMeal}
+          sx={{ objectFit: 'cover' }}
+        />
+
+        <IconButton
+          aria-label={saved ? 'Remove favourite' : 'Save favourite'}
+          onClick={() => toggleFavorite(meal)}
+          sx={{
+            position: 'absolute',
+            top: 10,
+            right: 10,
+            bgcolor: 'background.paper',
+            color: 'primary.main',
+            '&:hover': {
+              bgcolor: 'background.paper'
+            }
+          }}
+        >
+          {saved ? <FavoriteIcon /> : <FavoriteBorderIcon />}
+        </IconButton>
+      </Box>
+
+      <CardContent>
+        <Typography variant="h6" fontWeight="bold">
+          {meal.strMeal}
+        </Typography>
+
+        <Typography color="text.secondary" sx={{ mb: 2 }}>
+          {meal.strArea} · {meal.strCategory}
+        </Typography>
+
+        <Button
+          component={Link}
+          to={`/recipe/${meal.idMeal}`}
+          variant="outlined"
+          fullWidth
+          sx={{ minHeight: 44 }}
+        >
+          View Recipe
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+// Discover screen
+function Home({ favorites, toggleFavorite }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('chicken');
   const [meals, setMeals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [validation, setValidation] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,7 +119,7 @@ function Home() {
 
       try {
         const response = await fetch(
-          `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`,
+          `${API}/search.php?s=${encodeURIComponent(query)}`,
           { signal: controller.signal }
         );
 
@@ -65,10 +128,15 @@ function Home() {
         }
 
         const data = await response.json();
-        setMeals(data.meals || []);
+
+        if (!controller.signal.aborted) {
+          setMeals(data.meals || []);
+        }
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setError('Unable to load recipes. Please try again.');
+          setError(
+            'Unable to load recipes. Please check your connection.'
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -80,7 +148,7 @@ function Home() {
     fetchMeals();
 
     return () => controller.abort();
-  }, [query]);
+  }, [query, retry]);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -92,6 +160,7 @@ function Home() {
 
     setValidation('');
     setQuery(search.trim());
+    setRetry(previous => previous + 1);
   }
 
   return (
@@ -100,17 +169,27 @@ function Home() {
         Discover Recipes
       </Typography>
 
-      <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+      <Typography
+        color="text.secondary"
+        sx={{ mt: 1, mb: 3 }}
+      >
         Find something delicious to cook today.
       </Typography>
 
-      <Box component="form" onSubmit={handleSearch} sx={{ mb: 3 }}>
+      <Box
+        component="form"
+        onSubmit={handleSearch}
+        sx={{ mb: 3 }}
+      >
         <TextField
           fullWidth
           label="Search recipes"
           placeholder="Chicken, pasta, pizza..."
           value={search}
-          onChange={event => setSearch(event.target.value)}
+          onChange={event => {
+            setSearch(event.target.value);
+            setValidation('');
+          }}
           error={Boolean(validation)}
           helperText={validation}
         />
@@ -118,6 +197,7 @@ function Home() {
         <Button
           type="submit"
           variant="contained"
+          startIcon={<SearchIcon />}
           fullWidth
           sx={{ mt: 2, py: 1.5 }}
         >
@@ -126,69 +206,73 @@ function Home() {
       </Box>
 
       {loading && (
-        <Box sx={{ textAlign: 'center', py: 4 }}>
+        <Box sx={{ textAlign: 'center', py: 5 }}>
           <CircularProgress />
-          <Typography>Loading recipes...</Typography>
+
+          <Typography sx={{ mt: 2 }}>
+            Loading recipes...
+          </Typography>
         </Box>
       )}
 
       {!loading && error && (
-        <Alert severity="error">{error}</Alert>
+        <Alert
+          severity="error"
+          action={
+            <Button
+              color="inherit"
+              onClick={() => setRetry(previous => previous + 1)}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
       )}
 
       {!loading && !error && meals.length === 0 && (
-        <Alert severity="info">No recipes found.</Alert>
+        <Alert severity="info">
+          No recipes found. Try another search.
+        </Alert>
       )}
 
-      {!loading && !error && (
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: {
-              xs: '1fr',
-              sm: 'repeat(2, 1fr)'
-            },
-            gap: 2
-          }}
-        >
-          {meals.map(meal => (
-            <Card key={meal.idMeal}>
-              <CardMedia
-                component="img"
-                height="200"
-                image={meal.strMealThumb}
-                alt={meal.strMeal}
+      {!loading && !error && meals.length > 0 && (
+        <>
+          <Typography
+            color="text.secondary"
+            sx={{ mb: 2 }}
+          >
+            {meals.length} recipes found for "{query}"
+          </Typography>
+
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: 'minmax(0, 1fr)',
+                sm: 'repeat(2, minmax(0, 1fr))'
+              },
+              gap: 2
+            }}
+          >
+            {meals.map(meal => (
+              <RecipeCard
+                key={meal.idMeal}
+                meal={meal}
+                favorites={favorites}
+                toggleFavorite={toggleFavorite}
               />
-
-              <CardContent>
-                <Typography variant="h6" fontWeight="bold">
-                  {meal.strMeal}
-                </Typography>
-
-                <Typography color="text.secondary">
-                  {meal.strArea} · {meal.strCategory}
-                </Typography>
-
-                <Button
-                  component={Link}
-                  to={`/recipe/${meal.idMeal}`}
-                  variant="outlined"
-                  fullWidth
-                  sx={{ mt: 2 }}
-                >
-                  View Recipe
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </Box>
+            ))}
+          </Box>
+        </>
       )}
     </Container>
   );
 }
 
-
-function RecipeDetails() {
+// Recipe details screen
+function RecipeDetails({ favorites, toggleFavorite }) {
   const { id } = useParams();
 
   const [meal, setMeal] = useState(null);
@@ -205,7 +289,7 @@ function RecipeDetails() {
 
       try {
         const response = await fetch(
-          `https://www.themealdb.com/api/json/v1/1/lookup.php?i=${encodeURIComponent(id)}`,
+          `${API}/lookup.php?i=${encodeURIComponent(id)}`,
           { signal: controller.signal }
         );
 
@@ -214,11 +298,15 @@ function RecipeDetails() {
         }
 
         const data = await response.json();
-        setMeal(data.meals?.[0] || null);
 
+        if (!controller.signal.aborted) {
+          setMeal(data.meals?.[0] || null);
+        }
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setError('Unable to load recipe. Please try again.');
+          setError(
+            'Unable to load recipe. Please try again.'
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -236,6 +324,7 @@ function RecipeDetails() {
     return (
       <Container sx={{ py: 5, textAlign: 'center' }}>
         <CircularProgress />
+
         <Typography sx={{ mt: 2 }}>
           Loading recipe...
         </Typography>
@@ -271,11 +360,19 @@ function RecipeDetails() {
     }
   }
 
+  const saved = favorites.some(
+    item => item.idMeal === meal.idMeal
+  );
+
   return (
     <Container maxWidth="sm" sx={{ py: 3 }}>
-
-      <Button component={Link} to="/" sx={{ mb: 2 }}>
-        ← Back to Discover
+      <Button
+        component={Link}
+        to="/"
+        startIcon={<ArrowBackIcon />}
+        sx={{ mb: 2 }}
+      >
+        Back to Discover
       </Button>
 
       <Card>
@@ -284,6 +381,7 @@ function RecipeDetails() {
           height="280"
           image={meal.strMealThumb}
           alt={meal.strMeal}
+          sx={{ objectFit: 'cover' }}
         />
 
         <CardContent>
@@ -291,12 +389,39 @@ function RecipeDetails() {
             {meal.strMeal}
           </Typography>
 
-          <Typography
-            color="text.secondary"
-            sx={{ mt: 1 }}
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            flexWrap="wrap"
+            sx={{ mt: 2 }}
           >
-            {meal.strArea} · {meal.strCategory}
-          </Typography>
+            {meal.strArea && (
+              <Chip label={meal.strArea} />
+            )}
+
+            {meal.strCategory && (
+              <Chip
+                label={meal.strCategory}
+                color="primary"
+                variant="outlined"
+              />
+            )}
+          </Stack>
+
+          <Button
+            variant={saved ? 'outlined' : 'contained'}
+            fullWidth
+            startIcon={
+              saved ? <FavoriteIcon /> : <FavoriteBorderIcon />
+            }
+            onClick={() => toggleFavorite(meal)}
+            sx={{ mt: 3, py: 1.5 }}
+          >
+            {saved
+              ? 'Remove from Favourites'
+              : 'Add to Favourites'}
+          </Button>
         </CardContent>
       </Card>
 
@@ -321,9 +446,17 @@ function RecipeDetails() {
               borderColor: 'divider'
             }}
           >
-            <Typography>{item.ingredient}</Typography>
+            <Typography sx={{ overflowWrap: 'anywhere' }}>
+              {item.ingredient}
+            </Typography>
 
-            <Typography color="text.secondary">
+            <Typography
+              color="text.secondary"
+              sx={{
+                textAlign: 'right',
+                overflowWrap: 'anywhere'
+              }}
+            >
               {item.measure}
             </Typography>
           </Box>
@@ -342,92 +475,309 @@ function RecipeDetails() {
         <Typography
           sx={{
             whiteSpace: 'pre-line',
-            lineHeight: 1.8
+            lineHeight: 1.8,
+            overflowWrap: 'anywhere'
           }}
         >
-          {meal.strInstructions}
+          {meal.strInstructions || 'Instructions unavailable.'}
         </Typography>
       </Card>
 
+      {meal.strYoutube && (
+        <Button
+          component="a"
+          href={meal.strYoutube}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="contained"
+          fullWidth
+          sx={{ mt: 3, py: 1.5 }}
+        >
+          Watch Cooking Video
+        </Button>
+      )}
     </Container>
   );
 }
 
-function Favorites() {
+// Favourites screen
+function Favorites({ favorites, toggleFavorite }) {
   return (
-    <Container sx={{ py: 4 }}>
+    <Container maxWidth="md" sx={{ py: 3 }}>
       <Typography variant="h4" fontWeight="bold">
         My Favourites
       </Typography>
 
-      <Typography color="text.secondary" sx={{ mt: 2 }}>
-        Your saved recipes will appear here.
+      <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+        {favorites.length} saved recipes
       </Typography>
+
+      {favorites.length === 0 ? (
+        <Card sx={{ p: 4, textAlign: 'center' }}>
+          <FavoriteBorderIcon
+            sx={{ fontSize: 55, color: 'primary.main' }}
+          />
+
+          <Typography variant="h6" sx={{ mt: 2 }}>
+            No saved recipes yet
+          </Typography>
+
+          <Typography color="text.secondary" sx={{ mt: 1 }}>
+            Tap the heart on any recipe to save it here.
+          </Typography>
+
+          <Button
+            component={Link}
+            to="/"
+            variant="contained"
+            sx={{ mt: 3 }}
+          >
+            Discover Recipes
+          </Button>
+        </Card>
+      ) : (
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr)',
+              sm: 'repeat(2, minmax(0, 1fr))'
+            },
+            gap: 2
+          }}
+        >
+          {favorites.map(meal => (
+            <RecipeCard
+              key={meal.idMeal}
+              meal={meal}
+              favorites={favorites}
+              toggleFavorite={toggleFavorite}
+            />
+          ))}
+        </Box>
+      )}
     </Container>
   );
 }
 
+// Scroll to top when changing screens
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  return null;
+}
+
+// Bottom navigation
+function Navigation() {
+  const { pathname } = useLocation();
+
+  return (
+    <Box
+      component="nav"
+      sx={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        zIndex: 1100,
+        bgcolor: 'background.paper',
+        display: 'flex',
+        justifyContent: 'space-around',
+        gap: 1,
+        p: 1,
+        borderTop: '1px solid',
+        borderColor: 'divider'
+      }}
+    >
+      <Button
+        component={Link}
+        to="/"
+        variant={pathname === '/' ? 'contained' : 'text'}
+        startIcon={<HomeIcon />}
+        sx={{ minHeight: 44 }}
+      >
+        Discover
+      </Button>
+
+      <Button
+        component={Link}
+        to="/favorites"
+        variant={pathname === '/favorites' ? 'contained' : 'text'}
+        startIcon={<FavoriteIcon />}
+        sx={{ minHeight: 44 }}
+      >
+        Favourites
+      </Button>
+    </Box>
+  );
+}
+
+// Main application
 export default function App() {
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('recipefinder.favorites') || '[]'
+      );
+
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem('recipefinder.darkMode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'recipefinder.favorites',
+        JSON.stringify(favorites)
+      );
+    } catch (error) {
+      console.warn('Unable to save favourites', error);
+    }
+  }, [favorites]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'recipefinder.darkMode',
+        String(darkMode)
+      );
+    } catch (error) {
+      console.warn('Unable to save theme', error);
+    }
+  }, [darkMode]);
+
+  function toggleFavorite(meal) {
+    setFavorites(previous =>
+      previous.some(item => item.idMeal === meal.idMeal)
+        ? previous.filter(item => item.idMeal !== meal.idMeal)
+        : [...previous, meal]
+    );
+  }
+
+  const theme = createTheme({
+    palette: {
+      mode: darkMode ? 'dark' : 'light',
+      primary: {
+        main: darkMode ? '#FF9800' : '#E65100'
+      },
+      background: {
+        default: darkMode ? '#121212' : '#FFF8F2',
+        paper: darkMode ? '#1E1E1E' : '#FFFFFF'
+      }
+    },
+    shape: {
+      borderRadius: 12
+    },
+    typography: {
+      fontFamily: 'Arial, Helvetica, sans-serif',
+      button: {
+        textTransform: 'none',
+        fontWeight: 600
+      }
+    }
+  });
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
 
       <BrowserRouter>
+        <ScrollToTop />
+
         <AppBar position="sticky">
           <Toolbar>
             <RestaurantMenuIcon sx={{ mr: 1 }} />
 
-            <Typography variant="h6" fontWeight="bold">
+            <Typography
+              variant="h6"
+              fontWeight="bold"
+              sx={{ flexGrow: 1 }}
+            >
               RecipeFinder
             </Typography>
+
+            <IconButton
+              color="inherit"
+              aria-label={
+                darkMode
+                  ? 'Switch to light mode'
+                  : 'Switch to dark mode'
+              }
+              onClick={() => setDarkMode(previous => !previous)}
+            >
+              {darkMode ? <LightModeIcon /> : <DarkModeIcon />}
+            </IconButton>
           </Toolbar>
         </AppBar>
 
-        <Box sx={{ minHeight: '80vh', pb: 8 }}>
+        <Box sx={{ minHeight: '80vh', pb: 12 }}>
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route
+              path="/"
+              element={
+                <Home
+                  favorites={favorites}
+                  toggleFavorite={toggleFavorite}
+                />
+              }
+            />
 
             <Route
               path="/recipe/:id"
-              element={<RecipeDetails />}
+              element={
+                <RecipeDetails
+                  favorites={favorites}
+                  toggleFavorite={toggleFavorite}
+                />
+              }
             />
 
             <Route
               path="/favorites"
-              element={<Favorites />}
+              element={
+                <Favorites
+                  favorites={favorites}
+                  toggleFavorite={toggleFavorite}
+                />
+              }
+            />
+
+            <Route
+              path="*"
+              element={
+                <Container sx={{ py: 4 }}>
+                  <Alert severity="info">
+                    Page not found.
+                  </Alert>
+
+                  <Button
+                    component={Link}
+                    to="/"
+                    sx={{ mt: 2 }}
+                  >
+                    Back to Discover
+                  </Button>
+                </Container>
+              }
             />
           </Routes>
         </Box>
 
-        <Box
-          sx={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            bgcolor: 'background.paper',
-            display: 'flex',
-            justifyContent: 'space-around',
-            p: 1,
-            borderTop: '1px solid #ddd'
-          }}
-        >
-          <Button
-            component={Link}
-            to="/"
-            startIcon={<HomeIcon />}
-          >
-            Discover
-          </Button>
-
-          <Button
-            component={Link}
-            to="/favorites"
-            startIcon={<FavoriteIcon />}
-          >
-            Favourites
-          </Button>
-        </Box>
+        <Navigation />
       </BrowserRouter>
     </ThemeProvider>
   );
